@@ -369,7 +369,7 @@ public:
         }
         std::vector<OutputInfo> ois;
         for (auto& output_config : output_params) {
-            ois.push_back(parse_output_config_json(output_config));
+            ois.push_back(parse_output_config_json(output_config, ip.params.base.num_villages));
         }
         
         json runtime_params;
@@ -422,6 +422,19 @@ public:
             if (base_json.contains("month_length_days")) {
                 params.base.month_length_days = base_json["month_length_days"].get<double>();
                 Validator::validate_positive(params.base.month_length_days, "month_length_days");
+            }
+            if (base_json.contains("num_villages")) {
+                params.base.num_villages = base_json["num_villages"].get<int>();
+                Validator::validate_positive_int(params.base.num_villages, "num_villages");
+                if (params.base.num_villages > 1) {
+                    params.base.model_type = ComplexModelType::Multi_Village_Shared_Vector;
+                }
+            }
+            if (base_json.contains("biting_rate_allocation")) {
+                params.base.biting_rate_allocation = base_json["biting_rate_allocation"].get<std::vector<double>>();
+                Validator::validate_equal(params.base.biting_rate_allocation.size(), params.base.num_villages, "biting_rate_allocation", "num_villages");
+                for (auto& allocation : params.base.biting_rate_allocation)
+                    Validator::validate_probability(allocation, "biting_rate_allocation");
             }
         }
 
@@ -589,7 +602,7 @@ public:
         return InputParams(params, treatments, vector_controls);
     }
 
-    static OutputInfo parse_output_config_json(const json& output_config) {
+    static OutputInfo parse_output_config_json(const json& output_config, int num_villages) {
         double end_time_years = -1;
         double start_time_years = -1;
         double interval_years = -1;
@@ -658,6 +671,7 @@ public:
         if (output_time_years.size() > 0) {
             return OutputInfo(
                 output_time_years,
+                num_villages,
                 start_age, end_age,
                 year_label_start,
                 anti_ov16_test_sens, anti_ov16_test_spec,
@@ -674,7 +688,8 @@ public:
 
         return OutputInfo(
             end_time_years, start_time_years,
-            interval_years, start_age, end_age,
+            interval_years, num_villages,
+            start_age, end_age,
             year_label_start,
             anti_ov16_test_sens, anti_ov16_test_spec,
             model_outputs_to_track

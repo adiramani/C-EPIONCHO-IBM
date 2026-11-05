@@ -78,6 +78,8 @@ void BlackflyPopulation::process_death(int person_idx) {
 }
 
 void BlackflyPopulation::update_all(
+    int population_id,
+    int num_people_in_pop,
     double days_in_year,
     double beta,
     const std::vector<double>& exposure_vals,
@@ -86,8 +88,8 @@ void BlackflyPopulation::update_all(
     double gonotrophic_cycle_length,
     double mu_l3
 ) {
-    for (int p = 0; p < n_people; ++p) {
-        const int person_loc_flat = p * delay_size;
+    for (int p = 0; p < num_people_in_pop; ++p) {
+        const int person_loc_flat = (p + population_id * num_people_in_pop) * delay_size;
         const int delay_loc = delay_index[p];
         const double mf = mf_loads[p];
         const double exp = exposure_vals[p];

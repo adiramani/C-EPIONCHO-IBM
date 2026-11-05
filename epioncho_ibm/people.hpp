@@ -11,6 +11,7 @@
 
 class People {
 public:
+    int population_id = 0;
     int population_size = 0;
     double mean_age = 0.0;
     double max_age = 0.0;
@@ -18,6 +19,7 @@ public:
     double prop_serorevert_fast = 0.5;
     double _current_rho = -1;
     double _current_cov = -1;
+    double biting_rate_allocation = 1.0;
 
     std::gamma_distribution<double> gamma_dist;
     std::bernoulli_distribution gender_dist;
@@ -42,7 +44,7 @@ public:
     WormPopulation male_worms;
     MFPopulation microfilariae;
     L3Population l3;
-    BlackflyPopulation blackflies;
+    std::shared_ptr<BlackflyPopulation> blackflies;
     std::vector<std::unique_ptr<Sequelae>> sequelae;
 
     // Other useful structs to be tracked
@@ -65,6 +67,8 @@ public:
     
     void initialize_from_params(
         std::mt19937& gen,
+        int _population_id,
+        double _biting_rate_allocation,
         double timestep_years,
         double delta_time_days,
         double k_e,
@@ -74,6 +78,8 @@ public:
         const BlackflyParams& blackfly_params,
         const std::vector<std::unique_ptr<SequelaeParams>>& sequelae_params
     );
+
+    void _set_blackfly_pointer(std::shared_ptr<BlackflyPopulation> blackfly_pop);
 
     void generate_random_vals_for_diagnostic(std::mt19937& gen);
 

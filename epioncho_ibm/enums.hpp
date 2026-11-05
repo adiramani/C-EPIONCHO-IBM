@@ -1,3 +1,9 @@
+enum class ComplexModelType {
+    Single_Village_Vector,
+    Multi_Village_Shared_Vector,
+    Multi_Village_Unique_Vector
+};
+
 enum class WormType {
     Fertile_Female,
     Infertile_Female,

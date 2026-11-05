@@ -69,6 +69,8 @@ public:
     void process_death(int person_idx);
 
     void update_all(
+        int population_id,
+        int num_people_in_pop,
         double days_in_year,
         double beta,
         const std::vector<double>& exposure_vals,

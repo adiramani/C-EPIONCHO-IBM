@@ -276,6 +276,7 @@ int main(int argc, char* argv[]) {
                             ModelOutputs(
                                 OutputInfo(
                                     total_years, 50.0, interval,
+                                    1,
                                     age_starts[a], age_ends[a],
                                     1900, 0.80, 0.99,
                                     all_outputs
@@ -348,7 +349,7 @@ int main(int argc, char* argv[]) {
             completed++;
             std::cout << "Child " << completed << "/" << n_cores << " completed\n";
         } else {
-            std::cerr << "Child process failed\n";
+            std::cerr << "Child process failed with status=" << status << ".\n";
         }
     }
 

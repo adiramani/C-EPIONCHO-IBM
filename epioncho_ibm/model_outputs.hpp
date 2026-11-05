@@ -9,6 +9,7 @@ class ModelOutputs {
     private:
         OutputInfo output_info;
         int n_storage_times;
+        int num_villages;
         std::vector<double> outputs; // flat container for outputs
         int output_index = 0;
         // To differentiate multiple iterations of the same model in the output

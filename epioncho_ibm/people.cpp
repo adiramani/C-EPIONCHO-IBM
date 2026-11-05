@@ -20,6 +20,8 @@ People::People(int population_size_)
 
 void People::initialize_from_params(
     std::mt19937& gen,
+    int _population_id,
+    double _biting_rate_allocation,
     double timestep_years,
     double delta_time_days,
     double k_e,
@@ -30,10 +32,12 @@ void People::initialize_from_params(
     const std::vector<std::unique_ptr<SequelaeParams>>& sequelae_params
 )
 {
+    population_id = _population_id;
     mean_age = human_params.mean_human_age;
     max_age = human_params.max_human_age;
     gender_ratio = human_params.gender_ratio;
     prop_serorevert_fast = human_params.prop_serorevert_fast;
+    biting_rate_allocation = _biting_rate_allocation;
 
     gender_dist = std::bernoulli_distribution(0.5);
     gamma_dist = std::gamma_distribution<double>(k_e, 1.0 / k_e);
@@ -88,13 +92,6 @@ void People::initialize_from_params(
             std::round(worm_params.l3_delay / delta_time_days),
             1.0
         )
-    );
-
-    blackflies = BlackflyPopulation(
-        population_size, 
-        blackfly_params,
-        exposure_heterogeneity,
-        delta_time_days
     );
 
     // Temporary storage buffers, used to reduce number of times space needs to be allocated
@@ -176,6 +173,10 @@ void People::initialize_from_params(
             }
         }
     }
+}
+
+void People::_set_blackfly_pointer(std::shared_ptr<BlackflyPopulation> blackfly_pop) {
+    blackflies = blackfly_pop;
 }
 
 void People::generate_random_vals_for_diagnostic(std::mt19937& gen) {
@@ -356,7 +357,7 @@ void People::new_established_l3(
     const std::vector<double>& exposure,
     double timestep_years
 ) {
-    const double mean_l3 = blackflies.mean_l3();
+    const double mean_l3 = blackflies->mean_l3();
     for (int i = 0; i < population_size; ++i) {
         const double rate = wplus1_rate(
             mean_l3, delta_h_zero, delta_h_inf,
@@ -537,16 +538,16 @@ void People::process_deaths(std::mt19937& gen) {
         male_worms.process_death(i);
         microfilariae.process_death(i);
         l3.process_death(i);
-        blackflies.process_death(i);
+        blackflies->process_death(i + population_id * population_size);
         for (auto& s : sequelae)
             s->process_death(i);
     }
 }
 
-double People::mean_l1_per_blackfly() const { return blackflies.mean_l1(); }
-double People::mean_l2_per_blackfly() const { return blackflies.mean_l2(); }
-double People::mean_l3_per_blackfly() const { return blackflies.mean_l3(); }
-double People::mean_l3_prevalence_blackflies()  const { return blackflies.mean_l3_prevalence(); }
+double People::mean_l1_per_blackfly() const { return blackflies->mean_l1(); }
+double People::mean_l2_per_blackfly() const { return blackflies->mean_l2(); }
+double People::mean_l3_per_blackfly() const { return blackflies->mean_l3(); }
+double People::mean_l3_prevalence_blackflies()  const { return blackflies->mean_l3_prevalence(); }
 
 std::vector<int> People::get_sub_population(int age_start, int age_end) {
     std::vector<int> indeces_of_sub_pop;

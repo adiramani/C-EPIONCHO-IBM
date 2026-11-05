@@ -447,6 +447,9 @@ struct BaseParams {
     double delta_time_days = 1.0;
     double year_length_days = 366.0;
     double month_length_days = 28.0;
+    ComplexModelType model_type = ComplexModelType::Single_Village_Vector;
+    int num_villages = 1;
+    std::vector<double> biting_rate_allocation = { 1.0 }; 
 };
 
 struct Params {
@@ -498,6 +501,7 @@ struct OutputInfo {
     std::vector<ModelOutputOption> outputs_to_track;
     std::vector<double> output_time_years;
     std::vector<double> pretty_time_years; // in case users want to label time t = 0 as 1900, etc.
+    int num_villages;
     
     int start_age = 0;
     int end_age = 80;
@@ -508,13 +512,14 @@ struct OutputInfo {
 
     OutputInfo(
         double end_time_years, double start_time_years = 0,
-        double interval_years = 1.0,
+        double interval_years = 1.0, int num_villages = 1,
         int start_age = 0, int end_age = 80,
         int year_label_start = 0,
         double anti_ov16_test_sens = 0.80, double anti_ov16_test_spec = 0.99,
         std::vector<ModelOutputOption> outputs_to_track = {ModelOutputOption::mf_prevalence, ModelOutputOption::adjusted_ov16_seroprevalence}
     )
     : outputs_to_track(outputs_to_track),
+      num_villages(num_villages),
       start_age(start_age), end_age(end_age),
       year_label_start(year_label_start),
       anti_ov16_test_sens(anti_ov16_test_sens), 
@@ -528,17 +533,19 @@ struct OutputInfo {
 
     OutputInfo(
         std::vector<double> output_time_years,
+        int num_villages = 1,
         int start_age = 0, int end_age = 80,
         int year_label_start = 0,
         double anti_ov16_test_sens = 0.80, double anti_ov16_test_spec = 0.99,
         std::vector<ModelOutputOption> outputs_to_track = {ModelOutputOption::mf_prevalence, ModelOutputOption::adjusted_ov16_seroprevalence}
     )
-    : outputs_to_track(outputs_to_track),
-      output_time_years(output_time_years),
+    : output_time_years(output_time_years),
+      num_villages(num_villages),
       start_age(start_age), end_age(end_age),
       year_label_start(year_label_start),
       anti_ov16_test_sens(anti_ov16_test_sens), 
-      anti_ov16_test_spec(anti_ov16_test_spec)
+      anti_ov16_test_spec(anti_ov16_test_spec),
+      outputs_to_track(outputs_to_track)
     {}
 };
 

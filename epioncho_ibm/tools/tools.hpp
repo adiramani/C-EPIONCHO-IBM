@@ -25,6 +25,15 @@ public:
         }
     }
 
+    static void validate_equal(double value_1, double value_2, const std::string& param_name_1, const std::string& param_name_2) {
+        if (value_1 != value_2) {
+            throw std::invalid_argument(
+                param_name_1 + " (size " + std::to_string(value_1) + ") does not have the same number of values as " + 
+                param_name_2 + " ( " + std::to_string(value_2) + ")"
+            );
+        }
+    }
+
     static void validate_positive(double value, const std::string& param_name) {
         if (value <= 0) {
             throw std::invalid_argument(param_name + " must be positive, got " + std::to_string(value));

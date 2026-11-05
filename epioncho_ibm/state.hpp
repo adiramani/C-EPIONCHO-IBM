@@ -71,7 +71,8 @@ class State {
         double current_year = 0;
         Params params;
         double timestep_years = 0.0;
-        People people;
+        std::vector<People> people;
+        std::shared_ptr<BlackflyPopulation> blackflies;
         std::vector<Intervention*> current_interventions;
         
 
@@ -88,13 +89,13 @@ class State {
         // Update state only changing specific parameters
         State with_params(std::function<void(Params&)> modified_params) const;
 
-        std::vector<int> get_sub_population(int age_start, int age_end);
+        std::vector<int> get_sub_population(int population_id, int age_start, int age_end);
 
-        double mf_intensity(const std::vector<int>& filtered_individuals, int incubation_time_hours = 24);
+        double mf_intensity(int population_id, const std::vector<int>& filtered_individuals, int incubation_time_hours = 24);
 
-        double mf_prevalence(const std::vector<int>& filtered_individuals, int incubation_time_hours = 24);
+        double mf_prevalence(int population_id, const std::vector<int>& filtered_individuals, int incubation_time_hours = 24);
 
-        void update_state_summary(const std::vector<int>& filtered_individuals, StateSummary& summary);
+        void update_state_summary(int population_id, const std::vector<int>& filtered_individuals, StateSummary& summary);
 };
 
 #endif

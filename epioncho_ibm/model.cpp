@@ -47,8 +47,6 @@ void Model::advance_timestep(bool verbose) {
         overall_start = clock();
         start = overall_start;
     }
-    state.people.generate_random_vals_for_diagnostic(state.generator);
-
     int current_timestep = state.current_timestep;
     int timesteps_per_year = state.params.base.year_length_days / state.params.base.delta_time_days;
 
@@ -67,8 +65,7 @@ void Model::advance_timestep(bool verbose) {
     if (verbose || enable_timing) {
         _print_yearly_stats(current_timestep, current_year, num_vc_year, num_mda_year, verbose, enable_timing);
     }
-
-
+    
     double bite_rate = state.params.blackfly.bite_rate_per_person_per_year;
 
     // See which interventions are applied at the current timestep
@@ -91,147 +88,157 @@ void Model::advance_timestep(bool verbose) {
         }
     }
 
-    // Apply MDA, determine who has been treated
-    if (applied_treatments) {
-        TreatmentParams treatment_params = applied_treatments->apply();
-        state.people.treatment_params = treatment_params;
 
-        // Create or update compliance values
-        // TODO: simplify compliance methods to just use the stored treatment_params object.
-        if (state.people._current_rho == -1 && state.people._current_cov == -1) {
-            state.people.calculate_population_compliance(
-                state.generator, treatment_params.rho, treatment_params.total_population_coverage,
-                treatment_params.proportion_never_treated
-            );
-        } else if (
-                state.people._current_cov != treatment_params.total_population_coverage ||
-                state.people._current_rho != treatment_params.rho
-        ) {
-            state.people.update_compliance(
-                state.generator, treatment_params.rho, treatment_params.total_population_coverage
-            );
-        }
-        state.people.update_worm_dists(state.timestep_years);
+    for (auto& pop : state.people) {
+        pop.generate_random_vals_for_diagnostic(state.generator);
 
-        if (treatment_params.use_infection) {
-            state.people.apply_treatment_round_infection(
-                state.generator, treatment_params.min_age_of_treatment, current_timestep, state.params.human.skin_snip_weight, 
-                state.params.human.skin_snip_number, treatment_params.infection_threshold
-            );
-        } else {
-            state.people.apply_treatment_round(state.generator, treatment_params.min_age_of_treatment, current_timestep);
-        }
+    
 
-        for (int p = 0; p < state.people.population_size; ++p) {
-            int index_to_use = -1;
-            if (state.people.number_of_treatments[p] > 0) {
-                double rand_val = state.people.uniform_dist(state.generator);
-                double cumulative_alloc = 0.0;
-                for (size_t i = 0; i < treatment_params.drug_params.size(); ++i) {
-                    cumulative_alloc += treatment_params.drug_params[i].allocation_proportion;
-                    if (rand_val <= cumulative_alloc && index_to_use == -1)
-                        index_to_use = i;
-                }
+        // Apply MDA, determine who has been treated
+        if (applied_treatments) {
+            TreatmentParams treatment_params = applied_treatments->apply();
+            pop.treatment_params = treatment_params;
+
+            // Create or update compliance values
+            // TODO: simplify compliance methods to just use the stored treatment_params object.
+            if (pop._current_rho == -1 && pop._current_cov == -1) {
+                pop.calculate_population_compliance(
+                    state.generator, treatment_params.rho, treatment_params.total_population_coverage,
+                    treatment_params.proportion_never_treated
+                );
+            } else if (
+                    pop._current_cov != treatment_params.total_population_coverage ||
+                    pop._current_rho != treatment_params.rho
+            ) {
+                pop.update_compliance(
+                    state.generator, treatment_params.rho, treatment_params.total_population_coverage
+                );
             }
-            state.people.drug_index_to_use[p] = index_to_use != -1 ? index_to_use : 0;
+            pop.update_worm_dists(state.timestep_years);
+
+            if (treatment_params.use_infection) {
+                pop.apply_treatment_round_infection(
+                    state.generator, treatment_params.min_age_of_treatment, current_timestep, state.params.human.skin_snip_weight, 
+                    state.params.human.skin_snip_number, treatment_params.infection_threshold
+                );
+            } else {
+                pop.apply_treatment_round(state.generator, treatment_params.min_age_of_treatment, current_timestep);
+            }
+
+            for (int p = 0; p < pop.population_size; ++p) {
+                int index_to_use = -1;
+                if (pop.number_of_treatments[p] > 0) {
+                    double rand_val = pop.uniform_dist(state.generator);
+                    double cumulative_alloc = 0.0;
+                    for (size_t i = 0; i < treatment_params.drug_params.size(); ++i) {
+                        cumulative_alloc += treatment_params.drug_params[i].allocation_proportion;
+                        if (rand_val <= cumulative_alloc && index_to_use == -1)
+                            index_to_use = i;
+                    }
+                }
+                pop.drug_index_to_use[p] = index_to_use != -1 ? index_to_use : 0;
+            }
         }
-    }
 
-    const auto exposure_vals = state.people.get_exposure(state.params.exposure, state.params.human.gender_ratio);
+        const auto exposure_vals = pop.get_exposure(state.params.exposure, state.params.human.gender_ratio);
 
-    std::vector<double> new_worms = state.people.get_new_worms();
+        std::vector<double> new_worms = pop.get_new_worms();
 
-    if (enable_timing) {
-        get_new_worms_time += get_elapsed_time(start);
-        start = clock();
-    }
+        if (enable_timing) {
+            get_new_worms_time += get_elapsed_time(start);
+            start = clock();
+        }
 
-    std::vector<double> new_male_worms(state.people.population_size, 0.0);
-    std::vector<double> new_female_worms(state.people.population_size, 0.0);
-    for (int i = 0; i < state.people.population_size; ++i) {
-        if ((int)new_worms[i] <= 0)
-            continue;
-        std::binomial_distribution<int> sex_dist(
-            (int)new_worms[i], state.params.worms.sex_ratio
+        std::vector<double> new_male_worms(pop.population_size, 0.0);
+        std::vector<double> new_female_worms(pop.population_size, 0.0);
+        for (int i = 0; i < pop.population_size; ++i) {
+            if ((int)new_worms[i] <= 0)
+                continue;
+            std::binomial_distribution<int> sex_dist(
+                (int)new_worms[i], state.params.worms.sex_ratio
+            );
+            new_male_worms[i] = (double)sex_dist(state.generator);
+            new_female_worms[i] = new_worms[i] - new_male_worms[i];
+            if (new_male_worms[i] + new_female_worms[i] != new_worms[i])
+                printf("We have an issue");
+        }
+        if (enable_timing) {
+            worm_sex_time += get_elapsed_time(start);
+            start = clock();
+        }
+        double hbi = state.params.blackfly.human_blood_index;
+        if (state.params.blackfly.x1 > 0) {
+            hbi = std::max(
+                std::exp(std::log(state.params.blackfly.human_blood_index) - state.params.blackfly.x1 * (bite_rate * pop.biting_rate_allocation)),
+                state.params.blackfly.hbi_lb
+            );
+        }
+
+        const double beta = (
+            hbi
+            / state.params.blackfly.gonotrophic_cycle_length
         );
-        new_male_worms[i] = (double)sex_dist(state.generator);
-        new_female_worms[i] = new_worms[i] - new_male_worms[i];
-        if (new_male_worms[i] + new_female_worms[i] != new_worms[i])
-            printf("We have an issue");
-    }
-    if (enable_timing) {
-        worm_sex_time += get_elapsed_time(start);
-        start = clock();
-    }
-    double hbi = state.params.blackfly.human_blood_index;
-    if (state.params.blackfly.x1 > 0) {
-        hbi = std::max(
-            std::exp(std::log(state.params.blackfly.human_blood_index) - state.params.blackfly.x1 * bite_rate),
-            state.params.blackfly.hbi_lb
+        pop.new_established_l3(
+            state.generator,
+            state.params.blackfly.delta_h_zero,
+            state.params.blackfly.delta_h_inf,
+            state.params.blackfly.c_h,
+            bite_rate * pop.biting_rate_allocation,
+            exposure_vals,
+            state.timestep_years
         );
-    }
 
-    const double beta = (
-        hbi
-        / state.params.blackfly.gonotrophic_cycle_length
-    );
-    state.people.new_established_l3(
-        state.generator,
-        state.params.blackfly.delta_h_zero,
-        state.params.blackfly.delta_h_inf,
-        state.params.blackfly.c_h,
-        bite_rate,
-        exposure_vals,
-        state.timestep_years
-    );
+        if (enable_timing) {
+            new_l3_time += get_elapsed_time(start);
+            start = clock();
+        }
+        
 
-    if (enable_timing) {
-        new_l3_time += get_elapsed_time(start);
-        start = clock();
-    }
+        pop.microfilariae.get_all_raw_loads(pop.temp_mf_loads);
 
-    state.people.microfilariae.get_all_raw_loads(state.people.temp_mf_loads);
+        pop.age(
+            state.generator, current_timestep, state.timestep_years,
+            new_male_worms, new_female_worms, internal_age_timers
+        );
 
-    state.people.age(
-        state.generator, current_timestep, state.timestep_years,
-        new_male_worms, new_female_worms, internal_age_timers
-    );
+        if (enable_timing) {
+            age_time += get_elapsed_time(start);
+            start = clock();
+        }
 
-    if (enable_timing) {
-        age_time += get_elapsed_time(start);
-        start = clock();
-    }
+        state.blackflies->update_all(
+            pop.population_id,
+            pop.population_size,
+            state.params.base.year_length_days,
+            beta,
+            exposure_vals,
+            pop.temp_mf_loads,
+            state.params.blackfly.a_H,
+            state.params.blackfly.gonotrophic_cycle_length,
+            state.params.blackfly.mu_L3
+        );
 
-    state.people.blackflies.update_all(
-        state.params.base.year_length_days,
-        beta,
-        exposure_vals,
-        state.people.temp_mf_loads,
-        state.params.blackfly.a_H,
-        state.params.blackfly.gonotrophic_cycle_length,
-        state.params.blackfly.mu_L3
-    );
+        if (enable_timing) {
+            update_blackfly_time += get_elapsed_time(start);
+            start = clock();
+        }
 
-    if (enable_timing) {
-        update_blackfly_time += get_elapsed_time(start);
-        start = clock();
-    }
+        pop.update_all_status(
+            state.generator, state.timestep_years, timesteps_per_year, 
+            state.params.human.skin_snip_weight, state.params.human.skin_snip_number
+        );
 
-    state.people.update_all_status(
-        state.generator, state.timestep_years, timesteps_per_year, 
-        state.params.human.skin_snip_weight, state.params.human.skin_snip_number
-    );
+        if (enable_timing) {
+            update_people_status_time += get_elapsed_time(start);
+            start = clock();
+        }
 
-    if (enable_timing) {
-        update_people_status_time += get_elapsed_time(start);
-        start = clock();
-    }
+        pop.process_deaths(state.generator);
 
-    state.people.process_deaths(state.generator);
-
-    if (enable_timing) {
-        process_death_time += get_elapsed_time(start);
-        overall_time += get_elapsed_time(overall_start);
+        if (enable_timing) {
+            process_death_time += get_elapsed_time(start);
+            overall_time += get_elapsed_time(overall_start);
+        }
     }
 
     state.current_timestep += 1;
@@ -245,61 +252,61 @@ void Model::_print_yearly_stats(
     if (enable_timing) {
         start = clock();
     }
-    double mf_positives = 0.0;
-    double mf_load = 0.0, male_worm_load = 0.0, fertile_worm_load = 0.0, infertile_worm_load = 0.0;
-    const double age_tot = std::accumulate(
-        state.people.ages.begin(), state.people.ages.end(),
-        0.0
-    );
+    // double mf_positives = 0.0;
+    // double mf_load = 0.0, male_worm_load = 0.0, fertile_worm_load = 0.0, infertile_worm_load = 0.0;
+    // const double age_tot = std::accumulate(
+    //     state.people.ages.begin(), state.people.ages.end(),
+    //     0.0
+    // );
 
-    for (int i = 0; i < state.people.population_size; ++i) {
-        const double mf = state.people.temp_mf_loads[i];
-        mf_load += mf;
-        mf_positives += (mf > 0.0) ? 1.0 : 0.0;
-        male_worm_load += state.people.male_worms.get_raw_load(i);
-        fertile_worm_load += state.people.fertile_female_worms.get_raw_load(i);
-        infertile_worm_load += state.people.infertile_female_worms.get_raw_load(i);
-    }
-    if (enable_timing) {
-        calc_outputs_time += get_elapsed_time(start);
-        start = clock();
-    }
+    // for (int i = 0; i < state.people.population_size; ++i) {
+    //     const double mf = state.people.temp_mf_loads[i];
+    //     mf_load += mf;
+    //     mf_positives += (mf > 0.0) ? 1.0 : 0.0;
+    //     male_worm_load += state.people.male_worms.get_raw_load(i);
+    //     fertile_worm_load += state.people.fertile_female_worms.get_raw_load(i);
+    //     infertile_worm_load += state.people.infertile_female_worms.get_raw_load(i);
+    // }
+    // if (enable_timing) {
+    //     calc_outputs_time += get_elapsed_time(start);
+    //     start = clock();
+    // }
 
-    if (current_year == std::floor(current_year)) {
-        if (verbose || enable_timing)
-            printf("Current Year: %f\n", current_year);
-        if (verbose) {
-            printf("Avg MF, MW, WFF, WIF Load: %f, %f, %f, %f\n", mf_load / state.people.population_size, male_worm_load / state.people.population_size, fertile_worm_load / state.people.population_size, infertile_worm_load / state.people.population_size);
-        }
-        if (enable_timing) {
-            printf("--------------- OverallT | GetNwWrm |  WrmSex  |  NewL3T  |  AgeTim  | UpdBlfly | UpdPplSt | ProcDeth | CalcOutp | PrntTime\n");
-            printf(
-                "Avg Clocktimes: %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f\n",
-                overall_time / current_timestep,
-                get_new_worms_time / current_timestep,
-                worm_sex_time / current_timestep,
-                new_l3_time / current_timestep,
-                age_time / current_timestep,
-                update_blackfly_time  / current_timestep,
-                update_people_status_time / current_timestep,
-                process_death_time / current_timestep,
-                calc_outputs_time / current_timestep,
-                print_time / current_timestep
-            );
-            printf("--------------- DrugParm | MicFlAge | MlWrmAge | InfFemAg | FerFemAg | FemWmSwp | L3Aging  | AgeHuman\n");
-            printf(
-                "Internal Aging: %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f\n",
-                internal_age_timers[0] / current_timestep,
-                internal_age_timers[1] / current_timestep,
-                internal_age_timers[2] / current_timestep,
-                internal_age_timers[3] / current_timestep,
-                internal_age_timers[4] / current_timestep,
-                internal_age_timers[5] / current_timestep,
-                internal_age_timers[6] / current_timestep,
-                internal_age_timers[7] / current_timestep
-            );
-        }
-    }
+    // if (current_year == std::floor(current_year)) {
+    //     if (verbose || enable_timing)
+    //         printf("Current Year: %f\n", current_year);
+    //     if (verbose) {
+    //         printf("Avg MF, MW, WFF, WIF Load: %f, %f, %f, %f\n", mf_load / state.people.population_size, male_worm_load / state.people.population_size, fertile_worm_load / state.people.population_size, infertile_worm_load / state.people.population_size);
+    //     }
+    //     if (enable_timing) {
+    //         printf("--------------- OverallT | GetNwWrm |  WrmSex  |  NewL3T  |  AgeTim  | UpdBlfly | UpdPplSt | ProcDeth | CalcOutp | PrntTime\n");
+    //         printf(
+    //             "Avg Clocktimes: %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f\n",
+    //             overall_time / current_timestep,
+    //             get_new_worms_time / current_timestep,
+    //             worm_sex_time / current_timestep,
+    //             new_l3_time / current_timestep,
+    //             age_time / current_timestep,
+    //             update_blackfly_time  / current_timestep,
+    //             update_people_status_time / current_timestep,
+    //             process_death_time / current_timestep,
+    //             calc_outputs_time / current_timestep,
+    //             print_time / current_timestep
+    //         );
+    //         printf("--------------- DrugParm | MicFlAge | MlWrmAge | InfFemAg | FerFemAg | FemWmSwp | L3Aging  | AgeHuman\n");
+    //         printf(
+    //             "Internal Aging: %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f | %.6f\n",
+    //             internal_age_timers[0] / current_timestep,
+    //             internal_age_timers[1] / current_timestep,
+    //             internal_age_timers[2] / current_timestep,
+    //             internal_age_timers[3] / current_timestep,
+    //             internal_age_timers[4] / current_timestep,
+    //             internal_age_timers[5] / current_timestep,
+    //             internal_age_timers[6] / current_timestep,
+    //             internal_age_timers[7] / current_timestep
+    //         );
+    //     }
+    // }
     if (enable_timing) {
         print_time += get_elapsed_time(start);
     }
