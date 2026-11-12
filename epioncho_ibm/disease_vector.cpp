@@ -62,17 +62,16 @@ BlackflyPopulation::BlackflyPopulation(
 #pragma omp simd collapse(2)
     for (int p = 0; p < n_people_; ++p) {
         for (int s = 0; s < delay_size; ++s)
-            delay_exposure[p * delay_size + s] = exposure_heterogeneity[p];
+            delay_exposure[p + s * n_people_] = exposure_heterogeneity[p];
     }
 }
 
 void BlackflyPopulation::process_death(int person_idx) {
     l1[person_idx] = 0.0;
     // l2 and l3 are not reset on death in the original model
-    const int base = person_idx * delay_size;
     for (int s = 0; s < delay_size; ++s) {
-        delay_l1[base + s] = 0.0;
-        delay_mf[base + s] = 0.0;
+        delay_l1[person_idx + s * n_people] = 0.0;
+        delay_mf[person_idx + s * n_people] = 0.0;
         // exposure delay is preserved, as it is just individual heterogeneity
     }
 }
@@ -89,8 +88,8 @@ void BlackflyPopulation::update_all(
     double mu_l3
 ) {
     for (int p = 0; p < num_people_in_pop; ++p) {
-        const int person_loc_flat = (p + population_id * num_people_in_pop) * delay_size;
-        const int delay_loc = delay_index[p];
+        const int person_loc_flat = (p + population_id * num_people_in_pop);
+        const int delay_loc = delay_index[person_loc_flat] * n_people;
         const double mf = mf_loads[p];
         const double exp = exposure_vals[p];
 
@@ -104,19 +103,19 @@ void BlackflyPopulation::update_all(
             * v_1 * std::exp(-(tou_v / days_in_year) * delay_pim))
         ) / (v_2 + mu_v);
 
-        const double new_l3 = (v_2 * l2[p]) / (mu_v + mu_l3 + (a_H / gonotrophic_cycle_length));
+        const double new_l3 = (v_2 * l2[person_loc_flat]) / (mu_v + mu_l3 + (a_H / gonotrophic_cycle_length));
 
 
-        l1[p] = new_l1;
-        l2[p] = new_l2;
-        l3[p] = new_l3;
+        l1[person_loc_flat] = new_l1;
+        l2[person_loc_flat] = new_l2;
+        l3[person_loc_flat] = new_l3;
 
         for (int d = 0; d < delay_size; ++d)
-            delay_l1[person_loc_flat + d] = new_l1;
+            delay_l1[person_loc_flat + (d * n_people)] = new_l1;
         delay_mf[person_loc_flat + delay_loc] = mf;
         delay_exposure[person_loc_flat + delay_loc] = exp;
 
-        delay_index[p] = (delay_loc + 1 >= delay_size) ? 0 : delay_loc + 1;
+        delay_index[person_loc_flat] = (delay_index[person_loc_flat] + 1 >= delay_size) ? 0 : delay_index[person_loc_flat] + 1;
     }
 }
 

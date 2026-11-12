@@ -1,5 +1,5 @@
 {
-    "name": "Test Config",
+    "name": "1 Village",
     "runtime_params": {
         "total_years": 127,
         "num_cores": 10,
@@ -8,9 +8,11 @@
     "model_params": {
         "base": {
             "seed": 1,
-            "n_people": 1000,
+            "n_people": 400,
             "k_E": 0.3,
-            "delta_time_days": 0.5
+            "delta_time_days": 0.5,
+            "num_villages": 1,
+            "biting_rate_allocation": [1.0]
         },
         "human": {
             "prop_serorevert_fast": 0.25

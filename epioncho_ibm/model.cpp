@@ -70,6 +70,7 @@ void Model::advance_timestep(bool verbose) {
 
     // See which interventions are applied at the current timestep
     Treatment* applied_treatments = nullptr;
+    std::optional<TreatmentParams> treatment_params;
     for (auto& intervention : state.current_interventions) {
         if (intervention->isVectorControl()) {
             num_vc_year += 1;
@@ -84,9 +85,11 @@ void Model::advance_timestep(bool verbose) {
                 bite_rate = static_cast<VectorControl*>(intervention)->apply(bite_rate, current_timestep);
             } else if (intervention->isMDA()) {
                 applied_treatments = static_cast<Treatment*>(intervention);
+                treatment_params = applied_treatments->apply();
             }
         }
     }
+    
 
 
     for (auto& pop : state.people) {
@@ -95,34 +98,33 @@ void Model::advance_timestep(bool verbose) {
     
 
         // Apply MDA, determine who has been treated
-        if (applied_treatments) {
-            TreatmentParams treatment_params = applied_treatments->apply();
-            pop.treatment_params = treatment_params;
+        if (treatment_params.has_value()) {
+            pop.treatment_params = treatment_params.value();
 
             // Create or update compliance values
             // TODO: simplify compliance methods to just use the stored treatment_params object.
             if (pop._current_rho == -1 && pop._current_cov == -1) {
                 pop.calculate_population_compliance(
-                    state.generator, treatment_params.rho, treatment_params.total_population_coverage,
-                    treatment_params.proportion_never_treated
+                    state.generator, treatment_params->rho, treatment_params->total_population_coverage,
+                    treatment_params->proportion_never_treated
                 );
             } else if (
-                    pop._current_cov != treatment_params.total_population_coverage ||
-                    pop._current_rho != treatment_params.rho
+                    pop._current_cov != treatment_params->total_population_coverage ||
+                    pop._current_rho != treatment_params->rho
             ) {
                 pop.update_compliance(
-                    state.generator, treatment_params.rho, treatment_params.total_population_coverage
+                    state.generator, treatment_params->rho, treatment_params->total_population_coverage
                 );
             }
             pop.update_worm_dists(state.timestep_years);
 
-            if (treatment_params.use_infection) {
+            if (treatment_params->use_infection) {
                 pop.apply_treatment_round_infection(
-                    state.generator, treatment_params.min_age_of_treatment, current_timestep, state.params.human.skin_snip_weight, 
-                    state.params.human.skin_snip_number, treatment_params.infection_threshold
+                    state.generator, treatment_params->min_age_of_treatment, current_timestep, state.params.human.skin_snip_weight, 
+                    state.params.human.skin_snip_number, treatment_params->infection_threshold
                 );
             } else {
-                pop.apply_treatment_round(state.generator, treatment_params.min_age_of_treatment, current_timestep);
+                pop.apply_treatment_round(state.generator, treatment_params->min_age_of_treatment, current_timestep);
             }
 
             for (int p = 0; p < pop.population_size; ++p) {
@@ -130,8 +132,8 @@ void Model::advance_timestep(bool verbose) {
                 if (pop.number_of_treatments[p] > 0) {
                     double rand_val = pop.uniform_dist(state.generator);
                     double cumulative_alloc = 0.0;
-                    for (size_t i = 0; i < treatment_params.drug_params.size(); ++i) {
-                        cumulative_alloc += treatment_params.drug_params[i].allocation_proportion;
+                    for (size_t i = 0; i < treatment_params->drug_params.size(); ++i) {
+                        cumulative_alloc += treatment_params->drug_params[i].allocation_proportion;
                         if (rand_val <= cumulative_alloc && index_to_use == -1)
                             index_to_use = i;
                     }
