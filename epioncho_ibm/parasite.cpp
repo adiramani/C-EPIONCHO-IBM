@@ -17,18 +17,24 @@ ParasitePopulation::ParasitePopulation(
     years_per_compartment(ypc),
     y_mortality_rate(y),
     d_mortality_rate(d),
+    weibull_mortality_const(compartments_),
     parasites(n_people_ * compartments_, initial_value),
     age_categories(compartments_)
 {
-    for (int c = 0; c < compartments_; ++c)
+    for (int c = 0; c < compartments_; ++c) {
         age_categories[c] = c * (double)ypc;
+        weibull_mortality_const[c] = (
+            std::pow((double)y_mortality_rate, (double)d_mortality_rate) *
+            (double)d_mortality_rate * std::pow(age_categories[c], (double)d_mortality_rate - 1.0)
+        );
+    }
 }
 
 double ParasitePopulation::weibull_mortality(int c, double timestep_years) const {
-    return timestep_years
-         * std::pow((double)y_mortality_rate, (double)d_mortality_rate)
-         * (double)d_mortality_rate
-         * std::pow(age_categories[c], (double)d_mortality_rate - 1.0);
+    return timestep_years * weibull_mortality_const[c];
+        //  * std::pow((double)y_mortality_rate, (double)d_mortality_rate)
+        //  * (double)d_mortality_rate
+        //  * std::pow(age_categories[c], (double)d_mortality_rate - 1.0);
 }
 
 void ParasitePopulation::process_death(int person_idx) {
@@ -70,8 +76,16 @@ WormPopulation::WormPopulation(int n_people_, const WormParams& params, int init
     G((float)params.fecundity_worms_G),
     mortality_rate(compartments),
     mortality_rate_with_permanent_sterilization(0),
+    fecundity_rate_const(compartments),
     ageing_dist(compartments)
-{}
+{
+    for (int c = 0; c < compartments; ++c) {
+        fecundity_rate_const[c] = (
+            mf_production_rate * F
+            / (F + std::pow((double)G, -1.0 * age_categories[c]) - 1.0)
+        );
+    }
+}
 
 void WormPopulation::update_mortality_rates(double timestep_years, std::vector<DrugParams>& drug_params) {
     const double age_rate = timestep_years / (double)years_per_compartment;
@@ -94,9 +108,7 @@ void WormPopulation::update_mortality_rates(double timestep_years, std::vector<D
 
 double WormPopulation::fecundity_rate(int c) const {
     return (
-        mf_production_rate
-        * F
-        / (F + std::pow((double)G, -1.0 * age_categories[c]) - 1.0)
+        fecundity_rate_const[c]
     );
 }
 
@@ -108,6 +120,9 @@ int WormPopulation::fecundity_movement(
     int n = std::max(0, (int)alive_worms);
     if (n == 0) return 0;
 
+    if (n < 10) {
+        return small_binomial(gen, n, sterility_swap_rate);
+    }
     std::binomial_distribution<int> dist(n, sterility_swap_rate);
     return dist(gen);
 }
@@ -212,15 +227,25 @@ void WormPopulation::age_single(
             continue;
         }
         int dead_worms = 0;
-        std::binomial_distribution<int> death_bin(n_worms, mortality_rate[compartment_index]);
-        dead_worms = death_bin(gen);
+        if (n_worms < 10) {
+            dead_worms = small_binomial(gen, n_worms, mortality_rate[compartment_index]);
+        } else {
+            std::binomial_distribution<int> death_bin(n_worms, mortality_rate[compartment_index]);
+            dead_worms = death_bin(gen);
+        }
+        
 
 
         const int n_after_death = std::max(0, n_worms - dead_worms);
         int aging_worms = 0;
         if (n_after_death > 0) {
-            std::binomial_distribution<int> age_dist(n_after_death, ageing_dist);
-            aging_worms = age_dist(gen);
+            if (n_after_death < 10) {
+                aging_worms = small_binomial(gen, n_after_death, ageing_dist);
+            } else {
+                std::binomial_distribution<int> age_dist(n_after_death, ageing_dist);
+                aging_worms = age_dist(gen);
+            }
+            
         }
 
         compartment += incoming - dead_worms - aging_worms;
@@ -273,14 +298,23 @@ void WormPopulation::age_single_swap(
         
         int dead_worms = 0;
         double death_prob_to_use = apply_permanent_infertility ? mortality_rate_with_permanent_sterilization[drug_index_to_use * compartments + compartment_index] : mortality_rate[compartment_index];
-        std::binomial_distribution<int> death_bin(n_worms, death_prob_to_use);
-        dead_worms = death_bin(gen);
+        if (n_worms < 10) {
+            dead_worms = small_binomial(gen, n_worms, death_prob_to_use);
+        } else {
+            std::binomial_distribution<int> death_bin(n_worms, death_prob_to_use);
+            dead_worms = death_bin(gen);
+        }
+
 
         const int n_after_death = std::max(0, n_worms - dead_worms);
         int aging_worms = 0;
         if (n_after_death > 0) {
-            std::binomial_distribution<int> age_dist(n_after_death, ageing_dist);
-            aging_worms = age_dist(gen);
+            if (n_after_death < 10) {
+                aging_worms = small_binomial(gen, n_after_death, ageing_dist);
+            } else {
+                std::binomial_distribution<int> age_dist(n_after_death, ageing_dist);
+                aging_worms = age_dist(gen);
+            }
         }
 
         int outgoing_swapped = 0;
@@ -466,17 +500,6 @@ void MFPopulation::age(
             prev_mf = curr_mf;
         }
     }
-}
-
-static int sample_negative_binomial(std::mt19937& gen, double size, double mu) {
-    // R's rnbinom(size=k, mu=μ) samples counts with mean μ and shape k
-    // Using the gamma-Poisson mixture representation:
-    // 1. Sample lambda from Gamma(shape=k, scale=μ/k)
-    // 2. Sample count from Poisson(lambda)
-    std::gamma_distribution<double> gamma_dist(size, mu / size);
-    double lambda = gamma_dist(gen);
-    std::poisson_distribution<int> poisson_dist(lambda);
-    return poisson_dist(gen);
 }
 
 double MFPopulation::get_skin_snip_load_person(

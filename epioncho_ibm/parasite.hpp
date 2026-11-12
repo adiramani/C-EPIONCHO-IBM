@@ -4,6 +4,8 @@
 #include <vector>
 #include <random>
 #include "params.hpp"
+#include "tools/custom_random_funcs.hpp"
+
 
 class ParasitePopulation {
 public:
@@ -12,6 +14,7 @@ public:
     float years_per_compartment = 0.0f;
     float y_mortality_rate = 0.0f;
     float d_mortality_rate = 0.0f;
+    std::vector<double> weibull_mortality_const;
 
     // Stores all n_people × compartments values in a single flat vector:
     //   parasites[person * compartments + compartment]
@@ -58,6 +61,7 @@ public:
     float G = 0.0f;
     std::vector<double> mortality_rate;
     std::vector<double> mortality_rate_with_permanent_sterilization;
+    std::vector<double> fecundity_rate_const;
     double ageing_dist;
 
     WormPopulation() = default;
