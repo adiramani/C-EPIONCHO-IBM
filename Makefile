@@ -1,24 +1,42 @@
 SRC = $(wildcard epioncho_ibm/*.cpp)
 BIN_DIR ?= .
 BIN_NAME ?= c-epioncho-ibm
-BIN = $(BIN_DIR)/$(BIN_NAME)
-LDFFLAGS = ""
+EXE = ""
+LDFLAGS = ""
 
-OSNAME := $(shell uname -s)
-
-ifeq ($(OSNAME),Linux)
+ifeq ($(OS),Windows_NT)
+    PLATFORM ?= windows
+else ifeq ($(shell uname -s),Linux)
     PLATFORM ?= linux
 else
     PLATFORM ?= macos
 endif
 
-ifeq ($(PLATFORM),macos)
-    CXX = /opt/homebrew/opt/llvm/bin/clang++
-    CXXFLAGS = -std=c++17 -O3 -march=native -fopenmp -isysroot $(shell xcrun --show-sdk-path) -flto=auto -Ivendor
-    LDFFLAGS = "-L/opt/homebrew/opt/llvm/lib"
-    DEBUG_FLAGS = -std=c++17 -g -pg -Wall -Wextra -fopenmp -isysroot $(shell xcrun --show-sdk-path)
+# OSNAME := $(shell uname -s)
+
+# ifeq ($(OSNAME),Linux)
+#     PLATFORM ?= linux
+# else
+#     PLATFORM ?= macos
+# endif
+
+ifeq ($(PLATFORM),windows)
+    # MSYS2 / MinGW-w64 g++, run from an MSYS2 shell
+    EXE = .exe
+    CXX = g++
+    CXXFLAGS = -std=c++17 -O3 -march=native -fopenmp -flto=auto -Ivendor
+    DEBUG_FLAGS = -std=c++17 -g -Wall -Wextra -fopenmp -Ivendor
 endif
 
+ifeq ($(PLATFORM),macos)
+    CXX = /opt/homebrew/opt/llvm/bin/clang++
+    SDK := $(shell xcrun --show-sdk-path)
+    CXXFLAGS = -std=c++17 -O3 -march=native -fopenmp -isysroot $(SDK) -flto=auto -Ivendor
+    LDFLAGS = "-L/opt/homebrew/opt/llvm/lib"
+    DEBUG_FLAGS = -std=c++17 -g -pg -Wall -Wextra -fopenmp -isysroot $(SDK)
+endif
+
+# Note: this linux branch is configured primarily for Imperial's cluster, so may fail in other linux systems
 ifeq ($(PLATFORM),linux)
     CXX = g++
     
@@ -44,17 +62,20 @@ ifeq ($(PLATFORM),linux)
     $(shell module load $(GCC_MODULE))
 endif
 
+BIN = $(BIN_DIR)/$(BIN_NAME)$(EXE)
+DEBUG_BIN = $(BIN_DIR)/$(BIN_NAME)-debug$(EXE)
+
 all: $(BIN)
 
 $(BIN): $(SRC)
 	mkdir -p $(BIN_DIR)
-	$(CXX) $(LDFFLAGS) $(CXXFLAGS) $^ -o $@
+	$(CXX) $(LDFLAGS) $(CXXFLAGS) $^ -o $@
 
 debug:
 	mkdir -p $(BIN_DIR)
-	$(CXX) $(DEBUG_FLAGS) $(CXXFLAGS) $(SRC) -o $(BIN)-debug
+	$(CXX) $(DEBUG_FLAGS) $(LDFLAGS) $(CXXFLAGS) $(SRC) -o $(DEBUG_BIN)
 
 clean:
-	rm -f $(BIN) $(BIN)-debug
+	rm -f $(BIN) $(DEBUG_BIN)
 
 .PHONY: all debug clean
